@@ -89,16 +89,9 @@ Long work never runs on the UI thread: a generation is a task on the async runti
 
 ### The shared specification
 
-Transmogrifier has more than one implementation, and projects and backups move between them. These parts are a shared specification, not this app's own choices, and must stay identical everywhere:
+Transmogrifier has more than one implementation, and projects and backups move between them. The minimum they must share to stay compatible is defined in [docs/shared-specification.md](docs/shared-specification.md), which has its own version number: the system prompt and tool definitions, the site limits, the project files, the backup format, and the extensions to them.
 
-- **The system prompt and tool definitions**, byte for byte (`agent/prompt.rs`). This is also the prompt-caching invariant. Tests pin the prompt's length and hash and every tool's serialized schema, including key order.
-- **The project layout**: `project.json`, `transcript.jsonl`, `conversation.json`, and `site/`, with the field names, enum spellings, and omitted defaults that the tests in `project/store.rs` pin.
-- **The workspace limits**: `.html`, `.css`, `.js`, `.mjs`, `.json`, `.svg`, `.txt`, and `.md`; paths of at most 200 characters and depth 6; 100 files; 512 KiB per file; 4 MiB in total.
-- **The tool-call semantics**: what each tool does and the exact result and error text the model sees (`agent/tools.rs`, `project/workspace.rs`), and the notes the engine adds to user text (`agent/engine.rs`).
-
-A failing pin test means the specification changed here alone. Change every implementation together or not at all.
-
-This app adds three things to the layout: `formFactor` in `conversation.json` (see the design notes), the providers `GEMINI` and `OPENAI_COMPATIBLE`, and `connection` in `project.json` (see Connections in the design notes), which is written only for an `OPENAI_COMPATIBLE` project. An implementation without one of those providers can't read that app's `project.json`, so its backup only opens where the provider exists; its exported app files open anywhere. Fields this version doesn't know in `project.json` and `conversation.json` are kept when the file is rewritten, and transcript lines it can't read are skipped, so data from another version survives.
+Tests in `agent/prompt.rs` and `project/store.rs` pin parts of it. A failing pin test there usually means the specification changed here alone; `store.rs` also pins key order, which the specification leaves open. Change every implementation together or not at all, and update the document and its version in the same change.
 
 ### Key invariants
 

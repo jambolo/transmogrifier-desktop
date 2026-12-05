@@ -144,7 +144,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_every_tool_with_the_shared_result_text() {
+    fn runs_every_tool_and_reports_its_result() {
         let (_dir, ex) = executor();
         assert_eq!(run(&ex, "list_files", "{}"), ("No files yet.".into(), false));
         assert_eq!(
