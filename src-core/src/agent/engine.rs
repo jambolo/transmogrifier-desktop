@@ -22,6 +22,9 @@ use crate::settings::{Connection, Settings};
 /// The form factor this app announces to the model; see [`with_form_factor`].
 const FORM_FACTOR: &str = "desktop";
 
+/// Why a conversation started under another version of the shared specification was reset.
+const OUTDATED_CONVERSATION: &str = "It was made with a different version of Transmogrifier.";
+
 /// Live progress of one generation. Durable results (replies, tool calls, usage, notices) are appended to the
 /// project transcript by the engine; these events only drive the in-progress view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -121,10 +124,22 @@ impl AgentEngine {
         };
         let provider = (self.connect)(connection);
         // A conversation from another provider can't be continued in this provider's format.
-        let conversation = store
+        let mut conversation = store
             .conversation(project_id)?
             .filter(|conversation| conversation.history.provider == project.provider)
             .unwrap_or_else(|| Conversation::new(project.provider));
+        if prompt.is_none() && conversation.pending.is_none() {
+            return Ok(());
+        }
+        // Nor can one started under another version of the system prompt and tools: Claude rejects the changed
+        // prefix. It is reset only here, as it is about to continue, so one that just sits here is kept, and
+        // only its unsent text survives (sharing specification, section 5.5).
+        if !conversation.is_current() {
+            let text = conversation.pending.and_then(|pending| pending.text);
+            conversation = Conversation::new(project.provider);
+            conversation.pending = text.map(TurnInput::text);
+            store.reset_conversation(project_id, Some(OUTDATED_CONVERSATION))?;
+        }
 
         if let Some(entry) = &prompt_entry {
             store.append_transcript(project_id, entry)?;
@@ -137,6 +152,7 @@ impl AgentEngine {
             }
         });
         let input = match (conversation.pending.clone(), text) {
+            // Pending tool results or a resume, dropped with an outdated conversation, leave nothing to send.
             (None, None) => return Ok(()),
             (None, Some(text)) => TurnInput::text(text),
             (Some(pending), None) => pending,

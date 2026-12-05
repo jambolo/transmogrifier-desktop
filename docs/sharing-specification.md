@@ -1,6 +1,6 @@
 # Transmogrifier Sharing Specification
 
-**Specification version: 1.1**
+**Specification version: 1.2**
 
 Projects and backups move between implementations of Transmogrifier. This document holds only what an implementation must do so that another can read its backups and continue their conversations. Everything else is each implementation's own choice, including how it stores projects on its own device, its error messages, the wording it adds to user text, and its user interface.
 
@@ -150,6 +150,7 @@ Notice kinds: `STOPPED`, `ITERATION_LIMIT`, `TRUNCATED`, `REFUSED`, `AUTH_FAILED
 | `network` | boolean | no | `false` | The network setting, as last told to the model |
 | `appName` | string | no | empty | The app's name, as last told to the model |
 | `formFactor` | string | no | `phone` | The form factor last told to the model: `phone` or `desktop` |
+| `specMajorVersion` | integer | no | `1` | The MAJOR version of this specification the conversation was started under (section 5.5) |
 
 A `pending` object MUST NOT be empty: it has at least one tool result, text, or `"resume": true`.
 
@@ -171,6 +172,18 @@ The reader's changes apply only to the request it sends; the stored items stay u
 For `ANTHROPIC`, before storing an assistant message that contains a `fallback` block, a writer MUST drop the last `fallback` block and every non-text block before it.
 
 For `GEMINI`, a function call's ID is its `id`, or `call_{content}_{part}` when the `id` is absent or empty. `{content}` is the index of its content in `history.items` and `{part}` the index of its part as stored, both counting from 0. `pending.toolResults[].callId` uses this ID.
+
+### 5.5 Conversations from another major version
+
+A conversation's history is valid only with the system prompt and tools it was started with (sections 2 and 3), and those change only with the MAJOR version. When an implementation starts a conversation, it MUST record its own MAJOR version in `specMajorVersion`.
+
+Before it sends a conversation to a provider, an implementation MUST compare `specMajorVersion` with its own MAJOR version. If they differ, it MUST NOT send the history. Instead it:
+
+1. discards the conversation, with every field in section 5.3, as if `conversation.json` were absent, so the settings recorded there are told to the model again;
+2. appends a `CONVERSATION_RESET` notice to `transcript.jsonl`;
+3. starts a new conversation under its own MAJOR version, with any pending `text` as its first user text. Pending tool results and `resume` are dropped with the history.
+
+The site and the transcript are kept. The check is made only when the conversation is about to be continued, not when a project is opened, imported, or exported, so a project passed on unchanged can still be continued by an implementation of the MAJOR version that started it.
 
 ## 6. Export files
 
@@ -198,3 +211,11 @@ An implementation MAY support these providers. One that doesn't can't import a b
 | `OPENAI_COMPATIBLE` | Any server that speaks Chat Completions |
 
 `connection` in `project.json` names the saved server an `OPENAI_COMPATIBLE` project uses. It is meaningful only on the install that wrote it and is never a server address. A project without it uses the user's only server, if there is one. Readers ignore it on a project with any other provider.
+
+## 8. Version history
+
+| Version | Changes |
+| --- | --- |
+| 1.2 | Added `specMajorVersion` to `conversation.json` and the rule for conversations started under another MAJOR version (section 5.5). |
+| 1.1 | Written for desktop and Android. |
+| 1.0 | First version (implicit, before this document). |

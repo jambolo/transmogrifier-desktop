@@ -538,3 +538,91 @@ async fn a_project_without_its_connection_says_so() {
         .await
         .unwrap();
 }
+
+/// Saves a conversation started under the next version of the shared specification, with history, delivered
+/// settings, and `pending` input.
+fn save_outdated_conversation(f: &Fixture, pending: TurnInput) {
+    let mut outdated = Conversation::new(ProviderId::Anthropic);
+    outdated.spec_major_version = crate::SPEC_MAJOR_VERSION + 1;
+    outdated.history.items.push(json!({"user": "From another version"}));
+    outdated.app_name = "Tips".into();
+    outdated.form_factor = Some(FORM_FACTOR.into());
+    outdated.pending = Some(pending);
+    f.store.save_conversation(&f.project.id, &outdated).unwrap();
+}
+
+fn outdated_notice() -> TranscriptEntry {
+    TranscriptEntry::Notice {
+        kind: NoticeKind::ConversationReset,
+        detail: Some(OUTDATED_CONVERSATION.into()),
+    }
+}
+
+#[tokio::test]
+async fn a_conversation_from_another_spec_major_version_starts_again() {
+    let f = Fixture::new(vec![Step::Reply("Done.", vec![], StopReason::EndTurn)]);
+    let results = vec![ToolResult {
+        call_id: "c9".into(),
+        content: "ok".into(),
+        is_error: false,
+    }];
+    save_outdated_conversation(
+        &f,
+        TurnInput {
+            tool_results: results,
+            text: Some("Unsent".into()),
+            resume: false,
+        },
+    );
+    f.generate(Some("Next")).await;
+
+    assert_eq!(
+        f.transcript(),
+        [outdated_notice(), prompt_entry("Next"), reply("Done."), usage()]
+    );
+    let request = &f.provider.requests.lock().unwrap()[0];
+    assert!(request.history.items.is_empty());
+    assert!(request.input.tool_results.is_empty());
+    // The settings recorded with the old conversation are told to the model again.
+    let text = request.input.text.clone().unwrap();
+    assert!(text.starts_with("The user named this app \"Tips\""), "{text}");
+    assert!(text.contains("desktop browser window") && text.ends_with("\n\nNext"));
+    let conversation = f.conversation();
+    assert!(conversation.is_current());
+    assert_eq!(conversation.history.items.len(), 2);
+}
+
+#[tokio::test]
+async fn continuing_an_outdated_conversation_keeps_only_its_unsent_text() {
+    let f = Fixture::new(vec![Step::Reply("Done.", vec![], StopReason::EndTurn)]);
+    save_outdated_conversation(&f, TurnInput::text("Unsent"));
+    f.generate(None).await;
+    assert_eq!(f.transcript(), [outdated_notice(), reply("Done."), usage()]);
+    let request = &f.provider.requests.lock().unwrap()[0];
+    assert!(request.history.items.is_empty());
+    assert!(request.input.text.as_deref().unwrap().ends_with("\n\nUnsent"));
+}
+
+#[tokio::test]
+async fn an_outdated_conversation_is_reset_only_when_it_continues() {
+    let f = Fixture::new(vec![]);
+    save_outdated_conversation(&f, TurnInput::resume());
+    let mut idle = f.conversation();
+    idle.pending = None;
+    f.store.save_conversation(&f.project.id, &idle).unwrap();
+
+    // Nothing to continue: the conversation is kept as it is.
+    f.generate(None).await;
+    assert_eq!(f.conversation(), idle);
+    assert!(f.transcript().is_empty());
+
+    // A resume is dropped with the history, which leaves nothing to send.
+    save_outdated_conversation(&f, TurnInput::resume());
+    f.generate(None).await;
+    assert!(f.store.conversation(&f.project.id).unwrap().is_none());
+    assert_eq!(
+        f.last_notice(),
+        Some((NoticeKind::ConversationReset, Some(OUTDATED_CONVERSATION.into())))
+    );
+    assert!(f.provider.requests.lock().unwrap().is_empty());
+}

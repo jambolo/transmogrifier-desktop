@@ -329,7 +329,7 @@ export function noticeText(kind: NoticeKind, detail?: string): string {
     case 'IMPORTED_WITHOUT_CONVERSATION':
       return "Imported without its conversation. Your AI service starts again from the app's files.";
     case 'CONVERSATION_RESET':
-      return "Conversation reset. Your AI service starts again from the app's files.";
+      return `Conversation reset.${detail ? ` ${detail}` : ''} Your AI service starts again from the app's files.`;
   }
 }
 
