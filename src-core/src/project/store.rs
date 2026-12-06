@@ -124,7 +124,7 @@ pub struct Conversation {
     pub network: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub app_name: String,
-    /// The form factor last delivered in `history`; absent means the system prompt's default, a phone.
+    /// The form factor last delivered in `history`; absent means none was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form_factor: Option<String>,
     /// The MAJOR version of the shared specification the conversation was started under; absent means 1.
@@ -486,7 +486,7 @@ mod tests {
         let mut conversation = Conversation::new(ProviderId::Openai);
         assert_eq!(
             serde_json::to_string(&conversation).unwrap(),
-            r#"{"history":{"provider":"OPENAI"}}"#
+            r#"{"history":{"provider":"OPENAI"},"specMajorVersion":2}"#
         );
         conversation.history.items.push(json!({"role": "user"}));
         conversation.pending = Some(TurnInput {
@@ -507,7 +507,7 @@ mod tests {
             concat!(
                 r#"{"history":{"provider":"OPENAI","items":[{"role":"user"}]},"#,
                 r#""pending":{"toolResults":[{"callId":"c1","content":"ok","isError":false}],"text":"More"},"#,
-                r#""instructions":"Use large text","network":true,"appName":"Tips"}"#
+                r#""instructions":"Use large text","network":true,"appName":"Tips","specMajorVersion":2}"#
             )
         );
         assert_eq!(serde_json::from_str::<Conversation>(&text).unwrap(), conversation);

@@ -132,8 +132,8 @@ impl AgentEngine {
             return Ok(());
         }
         // Nor can one started under another version of the system prompt and tools: Claude rejects the changed
-        // prefix. It is reset only here, as it is about to continue, so one that just sits here is kept, and
-        // only its unsent text survives (sharing specification, section 5.5).
+        // prefix (sharing specification, section 5.5). How it starts again is this app's choice: it is reset only
+        // here, as it is about to continue, so one that just sits here is kept, and only its unsent text survives.
         if !conversation.is_current() {
             let text = conversation.pending.and_then(|pending| pending.text);
             conversation = Conversation::new(project.provider);
@@ -236,8 +236,8 @@ impl AgentEngine {
             }
             // Changed instructions ride on the next user text so the system prompt, and with it the cached
             // prefix and Claude's thinking blocks, never changes. The form factor, the network setting, and
-            // the app's name (which also covers renames) are announced the same way; the system prompt
-            // describes the defaults (a phone, no network).
+            // the app's name (which also covers renames) are announced the same way; the system prompt names no
+            // form factor and describes the network as blocked.
             let has_text = input.text.is_some();
             let mut sent = input.clone();
             if let Some(text) = &input.text {
@@ -467,15 +467,15 @@ fn with_instructions(instructions: &str, text: &str) -> String {
     }
 }
 
-/// The system prompt, shared with every implementation, describes a phone. This app's generated apps open in a
-/// desktop browser window, so the difference is announced once per conversation, like the other settings.
+/// The system prompt, shared with every implementation, names no form factor. This app's generated apps open in a
+/// desktop browser window, so that is announced once per conversation, like the other settings, and again when
+/// another implementation announced its own since.
 fn with_form_factor(text: &str) -> String {
     format!(
-        "This app now opens in a desktop browser window, overriding the system prompt's phone guidance: design \
-         for a resizable window on a laptop or desktop screen, with mouse and keyboard as the main input. Use \
-         the available width with a responsive layout that still works in a narrow window or on a phone, make \
-         controls keyboard accessible, and treat hover as an enhancement only. The rest of the system prompt \
-         still applies.\n\n{text}"
+        "This app opens in a desktop browser window, replacing any earlier form factor: design for a resizable \
+         window on a laptop or desktop screen, with mouse and keyboard as the main input. Use the available width \
+         with a responsive layout that still works in a narrow window or on a phone, make controls keyboard \
+         accessible, and treat hover as an enhancement only.\n\n{text}"
     )
 }
 

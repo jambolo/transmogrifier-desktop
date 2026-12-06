@@ -89,7 +89,7 @@ Long work never runs on the UI thread: a generation is a task on the async runti
 
 ### The shared specification
 
-Transmogrifier has more than one implementation, and projects and backups move between them. The minimum they must share to stay compatible is defined in [docs/sharing-specification.md](docs/sharing-specification.md), which has its own version number: the system prompt and tool definitions, the site limits, the backup contents and each provider's history format, and the zip format.
+Transmogrifier has more than one implementation, and projects and backups move between them. The data they share, and what it means, is defined in [docs/sharing-specification.md](docs/sharing-specification.md), which has its own version number: the system prompt and tool definitions, the site limits, the backup contents and each provider's history format, and the zip format. It doesn't say what an implementation does with that data; this app's choices, such as how it resets an outdated conversation or announces its form factor, are in [docs/design-notes.md](docs/design-notes.md).
 
 Tests in `agent/prompt.rs` and `project/store.rs` pin parts of it. A failing pin test there usually means the specification changed here alone; `store.rs` also pins key order, which the specification leaves open. Change every implementation together or not at all, and update the document and its version in the same change.
 

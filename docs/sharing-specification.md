@@ -1,8 +1,8 @@
 # Transmogrifier Sharing Specification
 
-**Specification version: 1.2**
+**Specification version: 2.0**
 
-Projects and backups move between implementations of Transmogrifier. This document holds only what an implementation must do so that another can read its backups and continue their conversations. Everything else is each implementation's own choice, including how it stores projects on its own device, its error messages, the wording it adds to user text, and its user interface.
+Projects and backups move between implementations of Transmogrifier. This document defines the shared data and what it means. It says nothing about what an implementation does with that data, except where writing it differently would make it unreadable or impossible to continue elsewhere. Everything else is each implementation's own choice, including how it stores projects on its own device, its error messages, the wording it adds to user text, and its user interface.
 
 ## 1. Conventions
 
@@ -12,12 +12,14 @@ Projects and backups move between implementations of Transmogrifier. This docume
 - All files are UTF-8. Sizes are counted in bytes of UTF-8. 1 KiB is 1024 bytes and 1 MiB is 1024 KiB.
 - The version is `MAJOR.MINOR`: MAJOR for incompatible changes, including any change to section 2 or 3; MINOR for compatible additions and clarifications. A change that older importers must reject increases the manifest `version` (section 6), and every such change is MAJOR. Otherwise the two numbers are independent of each other and of app versions.
 
+A field added in a MINOR version must stay true when an implementation that doesn't know it continues the conversation or changes the fields it does know. A field SHOULD be designed to meet this, for example by recording what its value applies to. A field that can't meet it is a MAJOR change and needs a greater manifest version, written only in backups that contain the field.
+
 ## 2. System prompt
 
-The system prompt MUST be exactly the text below, for every provider, with no leading or trailing newline. It is 1337 bytes, and its 64-bit FNV-1a hash is `0x754516364650feab`.
+The system prompt is exactly the text below, for every provider, with no leading or trailing newline. It is 1241 bytes, and its 64-bit FNV-1a hash is `0xfca7ca7cb6f40d7d`.
 
 ```text
-You build small browser apps that run inside an Android app's built-in browser. The user describes an app or a
+You build small browser apps. The user describes an app or a
 change in plain language; you implement it by editing the app's files with the tools provided.
 
 The app is a static site:
@@ -27,8 +29,8 @@ The app is a static site:
 - Allowed file types: .html, .css, .js, .mjs, .json, .svg, .txt, .md. Keep files small and focused.
 - Persist user data in localStorage.
 
-Design for a phone held in portrait: touch-friendly controls at least 44 px tall, readable text, no hover-only
-interactions, and layouts that fit the screen width. Respect prefers-color-scheme. Don't use alert(), confirm(),
+Design for the device that the user's messages describe, with readable text and layouts that fit the available
+width. Respect prefers-color-scheme. Don't use alert(), confirm(),
 or prompt() as part of the app's flow; build the UI in the page instead.
 
 Work in small steps and keep index.html runnable after every change. Read a file before editing it unless you
@@ -38,7 +40,7 @@ Before your first tool call, say in one sentence what you're about to do. When y
 changed in two or three short sentences for someone who can't see the code.
 ```
 
-The system prompt and tool definitions MUST NOT vary between requests. Anything that varies goes in user text.
+A conversation's history is valid only with exactly this system prompt and the tool definitions of section 3, so continuing a conversation means sending both unchanged.
 
 ## 3. Tool definitions
 
@@ -87,7 +89,7 @@ Claude's thinking blocks are valid only while the system prompt and tools are un
 
 ## 4. Site files
 
-A site is the app's files, with the entry point `index.html`. An implementation MUST NOT produce a site outside these limits.
+A site is the app's files, with the entry point `index.html`. A site is valid only within these limits.
 
 | Limit | Value |
 | --- | --- |
@@ -100,15 +102,13 @@ A site is the app's files, with the entry point `index.html`. An implementation 
 
 Paths are relative and `/`-separated. A path MUST NOT contain `\`, `:`, or control characters, or have a segment that is empty or starts with `.`.
 
-An implementation MUST accept any site within these rules, except that it MAY reject a path its platform can't store as a file. On Windows, for example, that includes the characters `< > " | ? *`, segments that end in a space or `.`, reserved names such as `CON` and `AUX`, and two paths that differ only in case. A rejected path SHOULD fail the whole import with a message that names it, rather than losing a file.
+Every site within these rules is valid, though a platform may be unable to store some valid paths as files. On Windows, for example, that includes the characters `< > " | ? *`, segments that end in a space or `.`, reserved names such as `CON` and `AUX`, and two paths that differ only in case.
 
 ## 5. Backup contents
 
 A backup holds `project.json`, `transcript.jsonl`, `conversation.json` (absent when the project has no conversation), and the site. Fields that aren't required have the stated default when absent.
 
-When it imports a backup, an implementation MUST keep the top-level fields it doesn't know in `project.json` and `conversation.json`, and write them back unchanged whenever it exports that project again. A conversation that is discarded or replaced takes its unknown fields with it. It MUST skip transcript lines it can't read, including lines that lack a required field.
-
-A field added in a MINOR version must stay true when an implementation that doesn't know it continues the conversation or changes the fields it does know. A field SHOULD be designed to meet this, for example by recording what its value applies to. A field that can't meet it is a MAJOR change and needs a greater manifest version, written only in backups that contain the field.
+Top-level fields that a reader doesn't know in `project.json` and `conversation.json` belong to the project or its conversation and stay unchanged in every later backup of it. A conversation that is discarded or replaced takes its unknown fields with it. A transcript line that a reader can't read, including one that lacks a required field, has no meaning for that reader.
 
 ### 5.1 `project.json`
 
@@ -149,16 +149,14 @@ Notice kinds: `STOPPED`, `ITERATION_LIMIT`, `TRUNCATED`, `REFUSED`, `AUTH_FAILED
 | `instructions` | string | no | empty | The user's instructions for all apps, as last told to the model |
 | `network` | boolean | no | `false` | The network setting, as last told to the model |
 | `appName` | string | no | empty | The app's name, as last told to the model |
-| `formFactor` | string | no | `phone` | The form factor last told to the model: `phone` or `desktop` |
+| `formFactor` | string | no | `none` | The form factor last told to the model: `phone` or `desktop` |
 | `specMajorVersion` | integer | no | `1` | The MAJOR version of this specification the conversation was started under (section 5.5) |
 
 A `pending` object MUST NOT be empty: it has at least one tool result, text, or `"resume": true`.
 
-The system prompt describes a phone. Before it sends user text, an implementation MUST tell the model its own form factor in that text when it differs from `formFactor`, and then record its own in `formFactor`.
-
 ### 5.4 History
 
-`history.items` is append-only: an implementation MUST NOT edit, reorder, or translate the stored items. When it continues a conversation, it MUST send any pending tool results before any new user text.
+`history.items` is append-only: it holds exactly the items exchanged with the provider, in order, and they are never edited, reordered, or translated. Pending tool results answer the tool calls at the end of the history, so they come before any new user text.
 
 | `provider` | `history.items` holds | Before replaying the items, a reader MUST |
 | --- | --- | --- |
@@ -175,15 +173,9 @@ For `GEMINI`, a function call's ID is its `id`, or `call_{content}_{part}` when 
 
 ### 5.5 Conversations from another major version
 
-A conversation's history is valid only with the system prompt and tools it was started with (sections 2 and 3), and those change only with the MAJOR version. When an implementation starts a conversation, it MUST record its own MAJOR version in `specMajorVersion`.
+A conversation's history is valid only with the system prompt and tools it was started with (sections 2 and 3), and those change only with the MAJOR version. A history therefore can't be continued under another MAJOR version, and `specMajorVersion` records the one it was started under.
 
-Before it sends a conversation to a provider, an implementation MUST compare `specMajorVersion` with its own MAJOR version. If they differ, it MUST NOT send the history. Instead it:
-
-1. discards the conversation, with every field in section 5.3, as if `conversation.json` were absent, so the settings recorded there are told to the model again;
-2. appends a `CONVERSATION_RESET` notice to `transcript.jsonl`;
-3. starts a new conversation under its own MAJOR version, with any pending `text` as its first user text. Pending tool results and `resume` are dropped with the history.
-
-The site and the transcript are kept. The check is made only when the conversation is about to be continued, not when a project is opened, imported, or exported, so a project passed on unchanged can still be continued by an implementation of the MAJOR version that started it.
+A conversation started under another MAJOR version is still valid data; only continuing it needs the MAJOR version that started it.
 
 ## 6. Export files
 
@@ -199,7 +191,7 @@ Both are zip files. Entry names are UTF-8 and `/`-separated, and entries are Sto
 | `format` | string | `transmogrifier-project` |
 | `version` | integer | The lowest version that covers what the backup contains; currently `1` |
 
-An importer MUST reject a different `format` or a greater `version`, and MUST ignore other manifest fields.
+A backup with a different `format` or a greater `version` can't be read under this version, and other manifest fields carry no meaning.
 
 ## 7. Optional providers
 
@@ -210,12 +202,13 @@ An implementation MAY support these providers. One that doesn't can't import a b
 | `GEMINI` | Google's Gemini API |
 | `OPENAI_COMPATIBLE` | Any server that speaks Chat Completions |
 
-`connection` in `project.json` names the saved server an `OPENAI_COMPATIBLE` project uses. It is meaningful only on the install that wrote it and is never a server address. A project without it uses the user's only server, if there is one. Readers ignore it on a project with any other provider.
+`connection` in `project.json` names the saved server an `OPENAI_COMPATIBLE` project uses. It is meaningful only on the install that wrote it and is never a server address. A project without it names no server. Readers ignore it on a project with any other provider.
 
 ## 8. Version history
 
 | Version | Changes |
 | --- | --- |
+| 2.0 | Platform-neutral system prompt. Limited to the data and its meaning. |
 | 1.2 | Added `specMajorVersion` to `conversation.json` and the rule for conversations started under another MAJOR version (section 5.5). |
 | 1.1 | Written for desktop and Android. |
 | 1.0 | First version (implicit, before this document). |

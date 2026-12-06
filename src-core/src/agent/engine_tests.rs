@@ -304,7 +304,7 @@ async fn settings_ride_on_the_user_text_once_and_again_when_they_change() {
         first.starts_with("The user named this app \"Tips\", replacing any earlier name."),
         "{first}"
     );
-    assert!(first.contains("\n\nThis app now opens in a desktop browser window, overriding the system prompt's phone guidance:"));
+    assert!(first.contains("\n\nThis app opens in a desktop browser window, replacing any earlier form factor:"));
     assert!(first.ends_with("\n\nFirst"));
     assert!(!first.contains("network") && !first.contains("<instructions>"));
     let delivered = f.conversation();

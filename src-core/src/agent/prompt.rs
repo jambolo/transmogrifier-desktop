@@ -8,7 +8,7 @@ use crate::llm::ToolDefinition;
 
 #[rustfmt::skip]
 pub const SYSTEM: &str = "\
-You build small browser apps that run inside an Android app's built-in browser. The user describes an app or a\n\
+You build small browser apps. The user describes an app or a\n\
 change in plain language; you implement it by editing the app's files with the tools provided.\n\
 \n\
 The app is a static site:\n\
@@ -18,8 +18,8 @@ The app is a static site:\n\
 - Allowed file types: .html, .css, .js, .mjs, .json, .svg, .txt, .md. Keep files small and focused.\n\
 - Persist user data in localStorage.\n\
 \n\
-Design for a phone held in portrait: touch-friendly controls at least 44 px tall, readable text, no hover-only\n\
-interactions, and layouts that fit the screen width. Respect prefers-color-scheme. Don't use alert(), confirm(),\n\
+Design for the device that the user's messages describe, with readable text and layouts that fit the available\n\
+width. Respect prefers-color-scheme. Don't use alert(), confirm(),\n\
 or prompt() as part of the app's flow; build the UI in the page instead.\n\
 \n\
 Work in small steps and keep index.html runnable after every change. Read a file before editing it unless you\n\
@@ -85,8 +85,8 @@ mod tests {
     // implementations: change them together, never one alone.
     #[test]
     fn system_prompt_is_byte_identical_to_the_shared_spec() {
-        assert_eq!(SYSTEM.len(), 1337);
-        assert_eq!(fnv1a(SYSTEM.as_bytes()), 0x7545_1636_4650_feab);
+        assert_eq!(SYSTEM.len(), 1241);
+        assert_eq!(fnv1a(SYSTEM.as_bytes()), 0xfca7_ca7c_b6f4_0d7d);
         assert!(SYSTEM.starts_with("You build small browser apps"));
         assert!(SYSTEM.ends_with("for someone who can't see the code."));
     }
