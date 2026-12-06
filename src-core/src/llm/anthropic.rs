@@ -171,7 +171,8 @@ pub(crate) fn betas(model: &str) -> Vec<&'static str> {
 pub(crate) fn body(request: &TurnRequest) -> Value {
     let model = request.model.as_str();
     let mut tools: Vec<Value> = request.tools.iter().map(tool).collect();
-    // Anthropic runs the web tools itself; they stay constant so the cached prefix holds.
+    // Anthropic runs the web tools itself; they stay constant so the cached prefix holds. These, the tool flags,
+    // and the system block are part of the shared specification (docs/sharing-specification.md, section 3.1).
     tools.push(json!({"type": "web_search_20250305", "name": "web_search", "max_uses": MAX_WEB_USES}));
     tools.push(json!({"type": "web_fetch_20250910", "name": "web_fetch", "max_uses": MAX_WEB_USES}));
 

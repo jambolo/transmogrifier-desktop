@@ -69,6 +69,10 @@ describe('strings', () => {
 
   it('formats notices, retries, and usage', () => {
     expect(noticeText('FAILED', 'boom')).toBe("This request couldn't finish: boom");
+    expect(noticeText('CONVERSATION_RESET')).toBe("Conversation reset. Your AI service starts again from the app's files.");
+    expect(noticeText('CONVERSATION_RESET', 'It was old.')).toBe(
+      "Conversation reset. It was old. Your AI service starts again from the app's files.",
+    );
     expect(retryingLabel(1, 'busy')).toBe('Trying again in 1 second: busy');
     expect(retryingLabel(5, 'busy')).toBe('Trying again in 5 seconds: busy');
     expect(usageLabel({ type: 'usage', inputTokens: 1, outputTokens: 2, cacheReadTokens: 3 })).toBe(

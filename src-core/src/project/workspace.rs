@@ -243,7 +243,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_bad_paths_with_the_shared_messages() {
+    fn rejects_bad_paths_with_a_reason() {
         let (_dir, ws) = default_workspace();
         let long = format!("{}.html", "a".repeat(200));
         let cases = [

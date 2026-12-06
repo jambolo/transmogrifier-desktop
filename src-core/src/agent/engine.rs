@@ -22,6 +22,9 @@ use crate::settings::{Connection, Settings};
 /// The form factor this app announces to the model; see [`with_form_factor`].
 const FORM_FACTOR: &str = "desktop";
 
+/// Why a conversation started under another version of the shared specification was reset.
+const OUTDATED_CONVERSATION: &str = "It was made with a different version of Transmogrifier.";
+
 /// Live progress of one generation. Durable results (replies, tool calls, usage, notices) are appended to the
 /// project transcript by the engine; these events only drive the in-progress view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -121,10 +124,22 @@ impl AgentEngine {
         };
         let provider = (self.connect)(connection);
         // A conversation from another provider can't be continued in this provider's format.
-        let conversation = store
+        let mut conversation = store
             .conversation(project_id)?
             .filter(|conversation| conversation.history.provider == project.provider)
             .unwrap_or_else(|| Conversation::new(project.provider));
+        if prompt.is_none() && conversation.pending.is_none() {
+            return Ok(());
+        }
+        // Nor can one started under another version of the system prompt and tools: Claude rejects the changed
+        // prefix (sharing specification, section 5.5). How it starts again is this app's choice: it is reset only
+        // here, as it is about to continue, so one that just sits here is kept, and only its unsent text survives.
+        if !conversation.is_current() {
+            let text = conversation.pending.and_then(|pending| pending.text);
+            conversation = Conversation::new(project.provider);
+            conversation.pending = text.map(TurnInput::text);
+            store.reset_conversation(project_id, Some(OUTDATED_CONVERSATION))?;
+        }
 
         if let Some(entry) = &prompt_entry {
             store.append_transcript(project_id, entry)?;
@@ -137,6 +152,7 @@ impl AgentEngine {
             }
         });
         let input = match (conversation.pending.clone(), text) {
+            // Pending tool results or a resume, dropped with an outdated conversation, leave nothing to send.
             (None, None) => return Ok(()),
             (None, Some(text)) => TurnInput::text(text),
             (Some(pending), None) => pending,
@@ -220,8 +236,8 @@ impl AgentEngine {
             }
             // Changed instructions ride on the next user text so the system prompt, and with it the cached
             // prefix and Claude's thinking blocks, never changes. The form factor, the network setting, and
-            // the app's name (which also covers renames) are announced the same way; the system prompt
-            // describes the defaults (a phone, no network).
+            // the app's name (which also covers renames) are announced the same way; the system prompt names no
+            // form factor and describes the network as blocked.
             let has_text = input.text.is_some();
             let mut sent = input.clone();
             if let Some(text) = &input.text {
@@ -451,15 +467,15 @@ fn with_instructions(instructions: &str, text: &str) -> String {
     }
 }
 
-/// The system prompt, shared with every implementation, describes a phone. This app's generated apps open in a
-/// desktop browser window, so the difference is announced once per conversation, like the other settings.
+/// The system prompt, shared with every implementation, names no form factor. This app's generated apps open in a
+/// desktop browser window, so that is announced once per conversation, like the other settings, and again when
+/// another implementation announced its own since.
 fn with_form_factor(text: &str) -> String {
     format!(
-        "This app now opens in a desktop browser window, overriding the system prompt's phone guidance: design \
-         for a resizable window on a laptop or desktop screen, with mouse and keyboard as the main input. Use \
-         the available width with a responsive layout that still works in a narrow window or on a phone, make \
-         controls keyboard accessible, and treat hover as an enhancement only. The rest of the system prompt \
-         still applies.\n\n{text}"
+        "This app opens in a desktop browser window, replacing any earlier form factor: design for a resizable \
+         window on a laptop or desktop screen, with mouse and keyboard as the main input. Use the available width \
+         with a responsive layout that still works in a narrow window or on a phone, make controls keyboard \
+         accessible, and treat hover as an enhancement only.\n\n{text}"
     )
 }
 

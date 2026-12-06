@@ -124,12 +124,23 @@ pub struct Conversation {
     pub network: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub app_name: String,
-    /// The form factor last delivered in `history`; absent means the system prompt's default, a phone.
+    /// The form factor last delivered in `history`; absent means none was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form_factor: Option<String>,
+    /// The MAJOR version of the shared specification the conversation was started under; absent means 1.
+    #[serde(default = "first_spec_major_version", skip_serializing_if = "is_first_spec_major_version")]
+    pub spec_major_version: u32,
     /// Fields this version doesn't know, kept so another version's data survives a rewrite.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+fn first_spec_major_version() -> u32 {
+    1
+}
+
+fn is_first_spec_major_version(version: &u32) -> bool {
+    *version == first_spec_major_version()
 }
 
 impl Conversation {
@@ -141,8 +152,14 @@ impl Conversation {
             network: false,
             app_name: String::new(),
             form_factor: None,
+            spec_major_version: crate::SPEC_MAJOR_VERSION,
             extra: Map::new(),
         }
+    }
+
+    /// Whether the history was built with this version's system prompt and tools, and so can be continued.
+    pub fn is_current(&self) -> bool {
+        self.spec_major_version == crate::SPEC_MAJOR_VERSION
     }
 }
 
@@ -230,7 +247,7 @@ impl ProjectStore {
                 .is_some_and(|old| old.history.provider != provider)
         };
         if reset {
-            self.reset_conversation(id)?;
+            self.reset_conversation(id, None)?;
         }
         Ok(())
     }
@@ -244,8 +261,9 @@ impl ProjectStore {
     }
 
     /// Forgets the conversation so the model starts again from the site's files; the site stays and the
-    /// transcript gains a [`NoticeKind::ConversationReset`] notice.
-    pub fn reset_conversation(&self, id: &str) -> Result<(), StoreError> {
+    /// transcript gains a [`NoticeKind::ConversationReset`] notice, with `detail` saying why when the user
+    /// didn't ask for it.
+    pub fn reset_conversation(&self, id: &str, detail: Option<&str>) -> Result<(), StoreError> {
         {
             let _guard = self.guard();
             let dir = self.existing_dir(id)?;
@@ -254,7 +272,11 @@ impl ProjectStore {
                 _ => {}
             }
         }
-        self.append_transcript(id, &TranscriptEntry::notice(NoticeKind::ConversationReset))
+        let notice = TranscriptEntry::Notice {
+            kind: NoticeKind::ConversationReset,
+            detail: detail.map(str::to_string),
+        };
+        self.append_transcript(id, &notice)
     }
 
     /// The transcript, without lines this version can't read.
@@ -464,7 +486,7 @@ mod tests {
         let mut conversation = Conversation::new(ProviderId::Openai);
         assert_eq!(
             serde_json::to_string(&conversation).unwrap(),
-            r#"{"history":{"provider":"OPENAI"}}"#
+            r#"{"history":{"provider":"OPENAI"},"specMajorVersion":2}"#
         );
         conversation.history.items.push(json!({"role": "user"}));
         conversation.pending = Some(TurnInput {
@@ -485,10 +507,25 @@ mod tests {
             concat!(
                 r#"{"history":{"provider":"OPENAI","items":[{"role":"user"}]},"#,
                 r#""pending":{"toolResults":[{"callId":"c1","content":"ok","isError":false}],"text":"More"},"#,
-                r#""instructions":"Use large text","network":true,"appName":"Tips"}"#
+                r#""instructions":"Use large text","network":true,"appName":"Tips","specMajorVersion":2}"#
             )
         );
         assert_eq!(serde_json::from_str::<Conversation>(&text).unwrap(), conversation);
+    }
+
+    #[test]
+    fn a_conversation_records_its_spec_major_version_only_past_the_first() {
+        let mut conversation = Conversation::new(ProviderId::Anthropic);
+        assert_eq!(conversation.spec_major_version, crate::SPEC_MAJOR_VERSION);
+        let old: Conversation = serde_json::from_str(r#"{"history":{"provider":"ANTHROPIC"}}"#).unwrap();
+        assert_eq!(old.spec_major_version, 1);
+
+        conversation.spec_major_version = 2;
+        let text = serde_json::to_string(&conversation).unwrap();
+        assert_eq!(text, r#"{"history":{"provider":"ANTHROPIC"},"specMajorVersion":2}"#);
+        let read: Conversation = serde_json::from_str(&text).unwrap();
+        assert_eq!(read, conversation);
+        assert_eq!(read.is_current(), crate::SPEC_MAJOR_VERSION == 2);
     }
 
     #[test]
@@ -586,7 +623,7 @@ mod tests {
         store
             .save_conversation(&project.id, &Conversation::new(ProviderId::Anthropic))
             .unwrap();
-        store.reset_conversation(&project.id).unwrap();
+        store.reset_conversation(&project.id, None).unwrap();
         assert_eq!(store.conversation(&project.id).unwrap(), None);
         assert_eq!(
             store.transcript(&project.id),
@@ -595,9 +632,9 @@ mod tests {
                 TranscriptEntry::notice(NoticeKind::ConversationReset)
             ]
         );
-        store.reset_conversation(&project.id).unwrap();
+        store.reset_conversation(&project.id, None).unwrap();
         assert!(matches!(
-            store.reset_conversation("missing"),
+            store.reset_conversation("missing", None),
             Err(StoreError::UnknownProject(_))
         ));
     }

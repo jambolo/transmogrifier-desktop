@@ -301,7 +301,7 @@ fn reset_conversation(state: State<'_, AppState>, id: String) -> CommandResult<(
     if state.generations().contains_key(&id) {
         return Err(STOP_FIRST.into());
     }
-    state.store.reset_conversation(&id).map_err(text)
+    state.store.reset_conversation(&id, None).map_err(text)
 }
 
 #[tauri::command]
